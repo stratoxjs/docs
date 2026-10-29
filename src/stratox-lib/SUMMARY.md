@@ -36,7 +36,10 @@
 
 ## Reference
 
-* [Template view functions](advanced-features/template-view-functions.md)
+* [Stratox](reference/stratox.md)
+* [StratoxItem](reference/item.md)
+* [StratoxBuilder and StratoxTemplate](reference/builder.md)
+* [TypeScript](reference/typescript.md)
 
 ***
 
