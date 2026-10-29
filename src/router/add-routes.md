@@ -1,104 +1,202 @@
-# Add routes
+---
+description: >-
+  Routes in Stratox Pilot: methods, patterns with names, params, optional parts, catch-alls, settings per route, and
+  the rules that decide which route answers a request.
+---
 
-### A really Basic example
+# Routes
 
-```javascript
-// Possible path: #about
-router.get('/about', function(vars, request, path) {
+A route is a method, a pattern and a controller. When the address matches the pattern, the dispatcher gives you the
+route's controller and the parts of the address you asked for.
+
+The examples on this page share one router and a dispatcher that logs what it found. A controller can be any value;
+here each one is a name:
+
+```js
+import { Router, Dispatcher } from '@stratox/pilot';
+
+const router = new Router();
+router.get('/', 'home');
+
+const dispatcher = new Dispatcher();
+dispatcher.dispatcher(router, dispatcher.serverParams('fragment'), (response, status) => {
+  console.log(status, response.controller, JSON.stringify(response.params));
 });
 ```
 
-And you can of course **add multiple** paths.
+{% code title="Result" %}
+```
+200 home {}
+```
+{% endcode %}
 
-```javascript
-// Possible path: #about/contact
-router.get('/about/contact', function(vars, request, path) {
-});
+## Methods
+
+`get`, `post`, `put` and `delete` add a route for one method; `map` for one or several:
+
+```js
+router.get('/about', 'about page');
+router.post('/contact', 'send message');
+router.map(['PUT', 'DELETE'], '/account', 'change account');
+
+dispatcher.navigateTo('#about');
+dispatcher.postTo('#contact', { message: 'Hello' });
+dispatcher.mapTo('DELETE', '#account');
 ```
 
-### Using Regular Expressions
+{% code title="Result" %}
+```
+200 about page {"0":"about"}
+200 send message {"0":"contact"}
+200 change account {"0":"account"}
+```
+{% endcode %}
 
-To incorporate regular expressions in routing patterns, enclose the expression within **curly brackets: `{PATTERN}`**. This syntax allows for flexible and powerful URL matching based on specified patterns.
+`navigateTo()` sends a GET; `postTo()`, `putTo()`, `deleteTo()` and `mapTo()` the others. Forms the dispatcher
+catches send their own method; see [Form submission](form-submission.md).
 
-```javascript
-// Possible path: #about/location/stockholm
-router.get('/about/location/{[a-z]+}', function(vars, request, path) {
-});
+## Patterns and params
+
+Text in a pattern matches exactly. A part in curly brackets is a regular expression, and with a name before a colon,
+`{name:regex}`, its value is in `params` under that name:
+
+```js
+router.get('/articles/{id:[0-9]+}/{slug:[^/]+}', 'article');
+
+dispatcher.navigateTo('#articles/824/hello-world');
 ```
 
-### Binding Router Patterns to a Key
+{% code title="Result" %}
+```
+200 article {"0":"articles","id":"824","slug":"hello-world"}
+```
+{% endcode %}
 
-It is strongly advised to associate each URI path you wish to access with a specific **key**. This approach enhances the clarity and manageability of your route definitions.
+* Each value in `params` is a string, URL-decoded. Escape it when you write it into HTML (Stratox's `html` does).
+* Plain segments and unnamed `{regex}` parts are in `params` by position: `params[0]` is `"articles"`.
+* Keep `{` and `}` out of the regular expression: `{year:[0-9]{4}}` never matches. Write `{year:[0-9]+}` or
+  `{year:[0-9][0-9][0-9][0-9]}`.
+* `response.vars` is the older form of `params`, kept for existing code: each value is an array of matched segments,
+  HTML-escaped. Prefer `params`.
 
-```javascript
-// Possible path: #about/location/stockholm
-router.get('/{page:about}/location/{city:[^/]+}', function(vars, request, path) {
-    //vars.page[0] is expected to be "about"
-    //vars.city[0] is expected to be any string value (stockholm, denmark, new-york) from passed URI.
-});
+A part can mix text and an expression, and a name can cover several segments:
+
+```js
+router.get('/posts/{id:post-[0-9]+}', 'post');
+router.get('/{section:help/faq}', 'faq');
+
+dispatcher.navigateTo('#posts/post-12');
+dispatcher.navigateTo('#help/faq');
 ```
 
-You can also map an entire path to a **key**, allowing for more concise and organized route management.
+{% code title="Result" %}
+```
+200 post {"0":"posts","id":"post-12"}
+200 faq {"section":"help/faq"}
+```
+{% endcode %}
 
-```javascript
-// Possible path: #about/contact
-router.get('/{page:about/location}', function(vars, request, path) {
-    //vars.page[0] is expected to be "about"
-    //vars.page[1] is expected to be "location"
-});
+## Optional parts
+
+Put a part in brackets with a question mark, without its leading slash, to make it optional:
+
+```js
+router.get('/news/({year:[0-9]+})?', 'news');
+
+dispatcher.navigateTo('#news');
+dispatcher.navigateTo('#news/2026');
 ```
 
-### Combining pattern with keywords
+{% code title="Result" %}
+```
+200 news {"0":"news"}
+200 news {"0":"news","year":"2026"}
+```
+{% endcode %}
 
-Combining patterns with keywords e.g. (**post-**\[0-9]+) enables you to create more expressive and versatile route definitions.
+## Catch-all
 
-```javascript
-// Possible path: #articles/post-824/hello-world
-router.get('/articles/{id:post-[0-9]+}/{slug:[^/]+}', function(vars, request, path) {
-    //vars.id[0] is expected to be "post-824"
-    //vars.slug[0] is expected to be "hello-world"
-});
+`.+` matches the rest of the address, slashes included:
+
+```js
+router.get('/shop/{category:.+}', 'shop');
+
+dispatcher.navigateTo('#shop/furniture/sofas');
+dispatcher.navigateTo('#shop');
 ```
 
-### Handling Unlimited Nested Paths
+{% code title="Result" %}
+```
+200 shop {"0":"shop","category":"furniture/sofas"}
+404 null {}
+```
+{% endcode %}
 
-To accommodate an unlimited number of nested paths within your routing configuration, you can utilize the pattern `".+"`. However, it's strongly advised to precede such a router pattern with a specific prefix to maintain clarity and structure, as demonstrated in the example below with the prefix `/shop`.
+A catch-all needs at least one segment, so `#shop` alone is a 404. Add `router.get('/shop', ...)` for it.
 
-```javascript
-// Example of accessing a single category: #shop/furniture
-// Example of accessing multiple nested categories: #shop/furniture/sofas/chesterfield
-router.get('/shop/{category:.+}', function(vars, request, path) {
-    // Retrieves the last category segment from the path
-    const category = vars.category.pop();
-    console.log(`The current category is: ${category}`);
-});
+## How a route is chosen
+
+1. Routes are tried in the order you add them. The **first** route whose pattern matches the **whole** path and
+   that accepts the method wins: status 200.
+2. If none does, but a route for another method matches the path, the status is **405**. Otherwise it is **404**.
+   See [Errors](errors.md).
+3. Text outside `{...}` matches exactly, after URL decoding, and case matters: `/about/` is not `/about`, and
+   `/About` is not `/about`.
+4. The path is split on `/` before it is decoded, so an encoded slash (`%2F`) stays inside its segment.
+
+Add specific routes before general ones:
+
+```js
+router.get('/team', 'team page');
+router.get('/{page:[a-z]+}', 'any page');
+
+dispatcher.navigateTo('#team');
+dispatcher.navigateTo('#careers');
 ```
 
-This approach allows for the dynamic handling of deeply nested routes under a common parent path, offering flexibility in how URLs are structured and processed.
+{% code title="Result" %}
+```
+200 team page {"0":"team"}
+200 any page {"page":"careers"}
+```
+{% endcode %}
 
-### Optional URI Paths
+The same pattern for the same method can never be reached a second time, so adding it again throws:
 
-To define one or more optional URI paths, enclose the path segment (excluding the slash) in brackets followed by a question mark, for example: **/(PATH\_NAME)?**. This syntax allows for flexibility in route matching by making certain path segments non-mandatory.
-
-```javascript
-// Possible path: #articles
-// Possible path: #articles/post-824/hello-world
-router.get('/articles/({id:post-[0-9]+})?/({slug:[^/]+})?', function(vars, request, path) {
-});
+```js
+try {
+  router.get('/about', 'about again');
+} catch (error) {
+  console.log(error.message);
+}
 ```
 
-It's important to note that you should not enclose the **leading slash** in brackets. The leading slash is automatically excluded from the pattern, ensuring the correct interpretation of the route.
-
-### Catch status errors
-
-There is an optional and special router pattern that let's you catch HTTP Status Errors with in a router.
-
-```javascript
-router.get('[STATUS_ERROR]', function(vars, request, path, statusCode) {
-    if(statusCode === 404) {
-        console.log("404 Page not found", statusCode);
-    } else {
-        console.log("405 Method not allowed", statusCode);
-    }
-});
+{% code title="Result" %}
 ```
+Argument 2 (pattern: /about) already exists for GET.
+```
+{% endcode %}
+
+## Settings per route
+
+The last argument of a route is an object of your own, given back as `response.config`. Use it for a page title, a
+layout, or whether a page needs a login:
+
+```js
+const pages = new Router();
+pages.get('/admin', 'admin', { login: true, title: 'Admin' });
+
+const admin = new Dispatcher();
+admin.dispatcher(pages, admin.serverParams('fragment'), (response) => {
+  if (response.config?.login) console.log(`${response.config.title} needs a login`);
+});
+admin.navigateTo('#admin');
+```
+
+{% code title="Result" %}
+```
+Admin needs a login
+```
+{% endcode %}
+
+`router.getRouters()` returns every route, with its `verb`, `pattern`, `controller` and `config`.
