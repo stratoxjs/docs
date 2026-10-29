@@ -1,8 +1,9 @@
 # Table of contents
 
-* [Stratox router](README.md)
+* [Introduction](README.md)
 * [Installation](installation.md)
-* [Add routes](add-routes.md)
+* [Routes](add-routes.md)
+* [Errors](errors.md)
 * [Dispatcher](dispatcher.md)
 * [Navigation](navigation.md)
 * [Form submission](form-submission.md)

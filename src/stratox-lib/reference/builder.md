@@ -102,7 +102,7 @@ badge.execute();
 ```html
 <div id="badge">
   <span class="badge">New</span>
-  <style type="text/css">.badge { padding: 2px 6px; border-radius: 4px; } </style>
+  <style>.badge { padding: 2px 6px; border-radius: 4px; } </style>
 </div>
 ```
 {% endcode %}
