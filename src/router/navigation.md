@@ -1,66 +1,114 @@
+---
+description: >-
+  Navigate with Stratox Pilot: navigateTo() for pages and queries, postTo(), putTo() and deleteTo() for other
+  methods, and what happens on the browser's back and forward buttons.
+---
+
 # Navigation
 
-## Navigation
+Each navigation method changes the address, adds an entry to the browser's history and dispatches, without a page
+load. The examples on this page use this router and a dispatcher that logs each request:
 
-The library provides intuitive navigation options to seamlessly transition between pages and initiate GET or POST requests.
+```js
+import { Router, Dispatcher } from '@stratox/pilot';
 
-### Page Navigation / GET Request
+const router = new Router();
+router.get('/', 'home');
+router.get('/search', 'search');
+router.post('/contact', 'send message');
+router.put('/profile', 'save profile');
+router.delete('/profile', 'delete profile');
 
-Initiating a GET request or navigating to a new page is straightforward. Such actions will correspond to a `get` router, with the request parameter converting into an instance of URLSearchParams for the request.
-
-#### Arguments
-
-* **path (string):** Specifies the URI, which can be a **regular path** or a **hash**.
-* **request (object):** Sends a GET request or query string to the dispatcher. This will be transformed into an instance of [URLSearchParams](https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams). When executed in a browser, the query string will also be appended to the URL in the address field.
-
-#### Make get request
-
-```javascript
-// URI hash (fragment with hashtag) navigation
-dispatcher.navigateTo("#articles/824/hello-world", { test: "A get request" });
-
-// URI path navigation
-// dispatcher.navigateTo("/articles/824/hello-world", { test: "A get request" });
-```
-
-#### The navigation result
-
-The above navigation will trigger the result for the matching router:
-
-```javascript
-// GET: example.se/?test=A+get+request#articles/824/hello-world
-router.get('/articles/{id:[0-9]+}/{slug:[^/]+}', function(vars, request, path) {
-    const id = vars.id.pop();
-    const slug = vars.slug.pop();
-    const test = request.get.get("test"); // Get the query string/get request "test"
-    console.log(`Article ID: ${id}, Slug: ${slug} and GET Request ${test}.`);
+const dispatcher = new Dispatcher();
+dispatcher.dispatcher(router, dispatcher.serverParams('fragment'), (response) => {
+  const query = response.request.get.toString();
+  console.log(response.verb, response.controller, query, JSON.stringify(response.request.post), response.fromHistory);
 });
 ```
 
-### POST Request
+{% code title="Result" %}
+```
+GET home  {} false
+```
+{% endcode %}
 
-Creating a POST request is similarly efficient, targeting a `post` router. The request parameter will be an object to facilitate the request.
+## navigateTo()
 
-#### Arguments
+`navigateTo(path, query)` sends a GET. The path is a hash (`#search`) or a path (`/search`), as your dispatcher
+routes it. Put the query in the second argument, not in the path: Pilot adds it to the address and gives it to the
+route as `request.get`:
 
-* **path (string):** Defines the URI, which can be a **regular path** or a **hash**.
-* **request (object):** Submits a POST request to the dispatcher. This will be an object, allowing for detailed and structured data transmission.
-
-#### Make post request
-
-```javascript
-dispatcher.postTo("#post/contact", { firstname: "John", lastname: "Doe" });
+```js
+dispatcher.navigateTo('#search', { q: 'sofa', page: 2 });
+console.log(window.location.href);
 ```
 
-#### The post request result
+{% code title="Result" %}
+```
+GET search q=sofa&page=2 {} false
+http://localhost/?q=sofa&page=2#search
+```
+{% endcode %}
 
-The above post will trigger the result for the matching router:
+`pushToState()` is an older name of `navigateTo()` and does the same.
 
-```javascript
-// POST: example.se/#post/contact
-router.post('/post/contact', function(vars, request, path) {
-    const firstname = request.post.firstname;
-    const lastname = request.post.lastname;
-    console.log(`The post request, first name: ${firstname}, last name: ${lastname}`);
+## postTo(), putTo() and deleteTo()
+
+`postTo(path, fields)` and `putTo(path, fields)` send their fields as `request.post`. `deleteTo(path, query)`
+sends a DELETE with a query. `mapTo(method, path, query, fields)` sends any of them:
+
+```js
+dispatcher.postTo('#contact', { email: 'ada@example.com' });
+dispatcher.putTo('#profile', { name: 'Ada' });
+dispatcher.deleteTo('#profile', { confirm: 'yes' });
+```
+
+{% code title="Result" %}
+```
+POST send message q=sofa&page=2 {"email":"ada@example.com"} false
+PUT save profile q=sofa&page=2 {"name":"Ada"} false
+DELETE delete profile confirm=yes {} false
+```
+{% endcode %}
+
+`postTo()` and `putTo()` change only the path and keep the query of the current address, here the search from
+before, as a link to another hash does. `navigateTo()` and `deleteTo()` set the query you give them. Fields can also
+be a `FormData` object, as from a form.
+
+## Back and forward
+
+The browser's back and forward buttons dispatch the request of that history entry again, with `fromHistory` set
+to `true`. After the three requests above, Back goes to the PUT:
+
+{% code title="Result after Back" %}
+```
+PUT save profile q=sofa&page=2 {"name":"Ada"} true
+```
+{% endcode %}
+
+A history entry keeps its method and fields, so Back to a page that a POST or PUT reached sends it again. Check
+`fromHistory` before doing something that should happen once, such as sending a message:
+
+```js
+import { Router, Dispatcher } from '@stratox/pilot';
+
+const once = new Router();
+once.post('/contact', 'send message');
+
+const mail = new Dispatcher();
+mail.dispatcher(once, mail.serverParams('fragment'), (response) => {
+  if (response.verb !== 'POST') return;
+  console.log(response.fromHistory ? 'Already sent, show the receipt' : 'Sending the message');
 });
+mail.postTo('#contact', { message: 'Hello' });
+mail.navigateTo('#');
 ```
+
+{% code title="Result after Back" %}
+```
+Sending the message
+Already sent, show the receipt
+```
+{% endcode %}
+
+A change of only the hash, such as a click on `<a href="#search">`, also counts as `fromHistory`.
