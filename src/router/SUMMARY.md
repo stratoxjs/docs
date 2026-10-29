@@ -6,4 +6,6 @@
 * [Errors](errors.md)
 * [Dispatcher](dispatcher.md)
 * [Navigation](navigation.md)
+* [Link navigation](link-navigation.md)
 * [Form submission](form-submission.md)
+* [State](state.md)
